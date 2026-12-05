@@ -1,0 +1,22 @@
+:root { color-scheme: light dark; --line: #8885; --sys: #d9480f; --dia: #1c7ed6; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.1rem; margin: 0 0 8px; }
+section, details { border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+form { display: grid; gap: 10px; }
+label { display: grid; gap: 4px; min-width: 0; }
+.row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+input, select, button { font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 8px; width: 100%; }
+button { cursor: pointer; font-weight: 600; }
+button:disabled { opacity: .5; cursor: wait; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+td button { width: auto; padding: 2px 10px; }
+#status:empty, #answer:empty { display: none; }
+#status.error { color: #e03131; }
+#answer { white-space: pre-wrap; }
+#stats { margin: 10px 0; }
+svg { width: 100%; height: auto; }
+svg text { fill: currentColor; font-size: 11px; }

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Страница может обращаться только к своим файлам, GitHub и OpenRouter -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; connect-src https://api.github.com https://openrouter.ai">
+  <title>Дневник давления</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Дневник давления</h1>
+  <p id="status" role="status"></p>
+
+  <section>
+    <h2>Новая запись</h2>
+    <form id="add-form">
+      <div class="row">
+        <label>Верхнее <input id="sys" type="number" inputmode="numeric" min="50" max="300" required></label>
+        <label>Нижнее <input id="dia" type="number" inputmode="numeric" min="30" max="200" required></label>
+        <label>Пульс <input id="pulse" type="number" inputmode="numeric" min="30" max="250"></label>
+      </div>
+      <label>Время (пусто = сейчас) <input id="time" type="datetime-local"></label>
+      <button id="save">Сохранить</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Статистика</h2>
+    <label>Период
+      <select id="period">
+        <option value="7">7 дней</option>
+        <option value="30" selected>30 дней</option>
+        <option value="0">Всё время</option>
+      </select>
+    </label>
+    <div id="stats"></div>
+    <div id="chart"></div>
+  </section>
+
+  <section>
+    <h2>Спросить ИИ</h2>
+    <form id="ask-form">
+      <input id="question" placeholder="Какое давление было 3 декабря?" required>
+      <button id="ask">Спросить</button>
+    </form>
+    <p id="answer"></p>
+    <small>Записи отправляются в бесплатную модель OpenRouter. ИИ может ошибаться: проверяй цифры по истории.</small>
+  </section>
+
+  <section>
+    <h2>История</h2>
+    <table>
+      <thead><tr><th>Когда</th><th>Давление</th><th>Пульс</th><th></th></tr></thead>
+      <tbody id="history"></tbody>
+    </table>
+  </section>
+
+  <details id="settings">
+    <summary>Настройки</summary>
+    <form id="settings-form">
+      <label>Репозиторий с данными <input id="repo" placeholder="логин/davlenie-data" required></label>
+      <label>Токен GitHub <input id="token" type="password" autocomplete="off" required></label>
+      <label>Ключ OpenRouter (для вопросов ИИ) <input id="aikey" type="password" autocomplete="off"></label>
+      <button>Сохранить настройки</button>
+      <button type="button" id="forget">Удалить ключи из браузера</button>
+    </form>
+  </details>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
