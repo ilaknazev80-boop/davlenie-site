@@ -3,71 +3,105 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- Страница может обращаться только к своим файлам, GitHub и Requesty -->
+  <!-- Страница может обращаться только к своим файлам, GitHub, Requesty и шрифтам Google -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; connect-src https://api.github.com https://router.requesty.ai">
+        content="default-src 'self'; connect-src https://api.github.com https://router.requesty.ai; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com">
   <title>Дневник давления</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600;700&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
-  <h1>Дневник давления</h1>
-  <p id="status" role="status"></p>
+  <header class="top">
+    <h1>Давление</h1>
+    <p id="count"></p>
+  </header>
+  <p id="status" role="status" aria-live="polite"></p>
 
-  <section>
-    <h2>Новая запись</h2>
-    <form id="add-form">
-      <div class="row">
-        <label>Верхнее <input id="sys" type="number" inputmode="numeric" min="50" max="300" required></label>
-        <label>Нижнее <input id="dia" type="number" inputmode="numeric" min="30" max="200" required></label>
-        <label>Пульс <input id="pulse" type="number" inputmode="numeric" min="30" max="250"></label>
-      </div>
-      <label>Время (пусто = сейчас) <input id="time" type="datetime-local"></label>
-      <button id="save">Сохранить</button>
-    </form>
-  </section>
+  <div class="layout">
+    <div class="primary">
+      <section class="device" aria-label="Последнее измерение">
+        <div class="screen">
+          <div class="reading"><span class="tag">верхнее</span><div id="lcd-sys" class="digits"></div></div>
+          <div class="reading"><span class="tag">нижнее</span><div id="lcd-dia" class="digits"></div></div>
+          <div class="reading pulse"><span class="tag">пульс</span><div id="lcd-pulse" class="digits"></div></div>
+        </div>
+        <div class="verdict">
+          <span id="latest-cat" class="cat"></span>
+          <span id="latest-when"></span>
+        </div>
+      </section>
 
-  <section>
-    <h2>Статистика</h2>
-    <label>Период
-      <select id="period">
-        <option value="7">7 дней</option>
-        <option value="30" selected>30 дней</option>
-        <option value="0">Всё время</option>
-      </select>
-    </label>
-    <div id="stats"></div>
-    <div id="chart"></div>
-  </section>
+      <section class="card">
+        <h2>Новая запись</h2>
+        <form id="add-form">
+          <div class="fields">
+            <label>Верхнее <input id="sys" type="number" inputmode="numeric" min="50" max="300" required></label>
+            <label>Нижнее <input id="dia" type="number" inputmode="numeric" min="30" max="200" required></label>
+            <label>Пульс <input id="pulse" type="number" inputmode="numeric" min="30" max="250"></label>
+          </div>
+          <details class="more">
+            <summary>Измерил раньше? Указать время</summary>
+            <label>Время измерения <input id="time" type="datetime-local"></label>
+          </details>
+          <button id="save" class="primary-btn">Сохранить запись</button>
+        </form>
+      </section>
+    </div>
 
-  <section>
-    <h2>Спросить ИИ</h2>
-    <form id="ask-form">
-      <input id="question" placeholder="Какое давление было 3 декабря?" required>
-      <button id="ask">Спросить</button>
-    </form>
-    <p id="answer"></p>
-    <small>Записи отправляются в бесплатную модель Requesty. ИИ может ошибаться: проверяй цифры по истории.</small>
-  </section>
+    <div class="secondary">
+      <section class="card">
+        <div class="card-head">
+          <h2>Динамика</h2>
+          <select id="period" aria-label="Период">
+            <option value="7">7 дней</option>
+            <option value="30" selected>30 дней</option>
+            <option value="0">Всё время</option>
+          </select>
+        </div>
+        <div id="chart"></div>
+        <p class="legend">
+          <span class="key key-sys">верхнее</span>
+          <span class="key key-dia">нижнее</span>
+          <span class="key key-limit">пунктир: 140 и 90, граница высокого</span>
+        </p>
+        <div id="stats"></div>
+      </section>
 
-  <section>
-    <h2>История</h2>
-    <table>
-      <thead><tr><th>Когда</th><th>Давление</th><th>Пульс</th><th></th></tr></thead>
-      <tbody id="history"></tbody>
-    </table>
-  </section>
+      <section class="card">
+        <h2>Спросить ИИ</h2>
+        <form id="ask-form" class="ask">
+          <input id="question" placeholder="Какое давление было 3 декабря?" required>
+          <button id="ask">Спросить</button>
+        </form>
+        <p id="answer"></p>
+        <small>Записи отправляются в бесплатную модель Requesty. ИИ может ошибаться, проверяй цифры по истории.</small>
+      </section>
 
-  <details id="settings">
-    <summary>Настройки</summary>
-    <form id="settings-form">
-      <label>Репозиторий с данными <input id="repo" placeholder="логин/davlenie-data" required></label>
-      <label>Токен GitHub <input id="token" type="password" autocomplete="off" required></label>
-      <label>Ключ Requesty (для вопросов ИИ) <input id="aikey" type="password" autocomplete="off"></label>
-      <button>Сохранить настройки</button>
-      <button type="button" id="forget">Удалить ключи из браузера</button>
-    </form>
-  </details>
+      <section class="card">
+        <h2>История</h2>
+        <table>
+          <thead><tr><th>Когда</th><th>Давление</th><th>Пульс</th><th><span class="sr-only">Удалить</span></th></tr></thead>
+          <tbody id="history"></tbody>
+        </table>
+      </section>
+
+      <details id="settings" class="card">
+        <summary>Настройки</summary>
+        <form id="settings-form">
+          <label>Репозиторий с данными <input id="repo" placeholder="логин/davlenie-data" required></label>
+          <label>Токен GitHub <input id="token" type="password" autocomplete="off" required></label>
+          <label>Ключ Requesty (для вопросов ИИ) <input id="aikey" type="password" autocomplete="off"></label>
+          <button>Сохранить настройки</button>
+          <button type="button" id="forget">Удалить ключи из браузера</button>
+        </form>
+      </details>
+
+      <p class="note">Названия и цвета давления только ориентир, это не диагноз. Если цифры часто выходят за норму, покажи записи врачу.</p>
+    </div>
+  </div>
 </main>
 <script src="app.js"></script>
 </body>
