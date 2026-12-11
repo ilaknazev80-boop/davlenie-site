@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <!-- Страница может обращаться только к своим файлам, GitHub и OpenRouter -->
+  <!-- Страница может обращаться только к своим файлам, GitHub и Requesty -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; connect-src https://api.github.com https://openrouter.ai">
+        content="default-src 'self'; connect-src https://api.github.com https://router.requesty.ai">
   <title>Дневник давления</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -47,7 +47,7 @@
       <button id="ask">Спросить</button>
     </form>
     <p id="answer"></p>
-    <small>Записи отправляются в бесплатную модель OpenRouter. ИИ может ошибаться: проверяй цифры по истории.</small>
+    <small>Записи отправляются в бесплатную модель Requesty. ИИ может ошибаться: проверяй цифры по истории.</small>
   </section>
 
   <section>
@@ -63,7 +63,7 @@
     <form id="settings-form">
       <label>Репозиторий с данными <input id="repo" placeholder="логин/davlenie-data" required></label>
       <label>Токен GitHub <input id="token" type="password" autocomplete="off" required></label>
-      <label>Ключ OpenRouter (для вопросов ИИ) <input id="aikey" type="password" autocomplete="off"></label>
+      <label>Ключ Requesty (для вопросов ИИ) <input id="aikey" type="password" autocomplete="off"></label>
       <button>Сохранить настройки</button>
       <button type="button" id="forget">Удалить ключи из браузера</button>
     </form>
