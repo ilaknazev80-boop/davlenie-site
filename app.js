@@ -13,10 +13,15 @@ function loadSettings() {
 }
 let settings = loadSettings();
 
+let statusTimer;
 function setStatus(text, isError = false) {
+  clearTimeout(statusTimer);
   $('status').textContent = text;
   $('status').className = isError ? 'error' : '';
+  // Успех убираем сам, ошибку оставляем до следующего действия
+  if (text && !isError && !text.endsWith('…')) statusTimer = setTimeout(() => setStatus(''), 4000);
 }
+$('status').onclick = () => setStatus('');
 
 // ---------- GitHub как база данных ----------
 function github(path, options = {}) {
@@ -115,53 +120,197 @@ function svgEl(name, attrs, text) {
   return el;
 }
 
+// Ориентир по цифрам, не диагноз
+function category(sys, dia) {
+  if (sys >= 140 || dia >= 90) return { id: 'high', name: 'Высокое' };
+  if (sys >= 130 || dia >= 85) return { id: 'raised', name: 'Повышенное' };
+  if (sys < 90 || dia < 60) return { id: 'low', name: 'Низкое' };
+  return { id: 'ok', name: 'В норме' };
+}
+
+function plural(n, one, few, many) {
+  const m = n % 100, d = n % 10;
+  return `${n} ${m > 10 && m < 15 ? many : d === 1 ? one : d >= 2 && d <= 4 ? few : many}`;
+}
+
+function when(iso) {
+  const d = new Date(iso), now = new Date();
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86400000);
+  const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  if (diff === 0) return `сегодня, ${time}`;
+  if (diff === 1) return `вчера, ${time}`;
+  const date = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+  return `${date}, ${time}`;
+}
+
+// ---------- семисегментные цифры, как на экране тонометра ----------
+const DIGITS = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g', ' ': '' };
+const DW = 34, DH = 60, DT = 6, GAP = 8;
+const hbar = (cy) => [[7, cy], [10, cy - 3], [24, cy - 3], [27, cy], [24, cy + 3], [10, cy + 3]];
+const vbar = (cx, y0, y1) => [[cx, y0], [cx + 3, y0 + 3], [cx + 3, y1 - 3], [cx, y1], [cx - 3, y1 - 3], [cx - 3, y0 + 3]];
+const SEGMENTS = {
+  a: hbar(DT / 2), g: hbar(DH / 2), d: hbar(DH - DT / 2),
+  f: vbar(3, 7, 28), b: vbar(DW - 3, 7, 28),
+  e: vbar(3, 32, 53), c: vbar(DW - 3, 32, 53),
+};
+
+function lcd(el, value, cells) {
+  const text = value == null ? '-'.repeat(cells) : String(value).padStart(cells, ' ');
+  const svg = svgEl('svg', {
+    viewBox: `0 0 ${cells * (DW + GAP) + 7} ${DH}`,
+    role: 'img',
+    'aria-label': value == null ? 'нет данных' : String(value),
+  });
+  const body = svgEl('g', { transform: 'translate(7 0) skewX(-6)' });
+  [...text].forEach((ch, i) => {
+    const cell = svgEl('g', { transform: `translate(${i * (DW + GAP)} 0)` });
+    for (const [name, pts] of Object.entries(SEGMENTS)) {
+      cell.append(svgEl('polygon', { class: 'seg off', points: pts.map((p) => p.join(',')).join(' ') }));
+    }
+    for (const name of DIGITS[ch] ?? '') {
+      cell.append(svgEl('polygon', { class: 'seg on', points: SEGMENTS[name].map((p) => p.join(',')).join(' ') }));
+    }
+    body.append(cell);
+  });
+  svg.append(body);
+  el.replaceChildren(svg);
+}
+
+let shownId;
+function showLatest(last) {
+  lcd($('lcd-sys'), last?.sys, 3);
+  lcd($('lcd-dia'), last?.dia, 3);
+  lcd($('lcd-pulse'), last?.pulse, 3);
+  const cat = last ? category(last.sys, last.dia) : null;
+  $('latest-cat').textContent = cat ? cat.name : 'Нет записей';
+  $('latest-cat').dataset.c = cat ? cat.id : '';
+  $('latest-when').textContent = last ? when(last.time) : 'ждёт первого';
+}
+
+// ---------- график на «бумаге кардиограммы» ----------
+const shortDate = (iso) => new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+
 function drawChart(list) {
-  $('chart').replaceChildren();
-  if (list.length < 2) return;
-  const W = 340, H = 220, L = 32, R = 8, T = 20, B = 20;
+  const box = $('chart');
+  box.replaceChildren();
+  if (!list.length) {
+    const p = document.createElement('p');
+    p.className = 'empty';
+    p.textContent = 'За этот период записей нет. Добавь измерение выше.';
+    box.append(p);
+    return;
+  }
+  const W = Math.max(280, (box.clientWidth || 340) - 16), H = 210, L = 30, R = 16, T = 16, B = 26;
   const times = list.map((r) => new Date(r.time).getTime());
   const t0 = times[0], t1 = times[times.length - 1];
-  const min = Math.min(...list.map((r) => r.dia)) - 10;
-  const max = Math.max(...list.map((r) => r.sys)) + 10;
+  const lo = Math.floor((Math.min(...list.map((r) => r.dia)) - 5) / 10) * 10;
+  let hi = Math.ceil((Math.max(...list.map((r) => r.sys)) + 5) / 10) * 10;
+  if (hi - lo < 40) hi = lo + 40;
   const x = (t) => L + (W - L - R) * (t1 === t0 ? 0.5 : (t - t0) / (t1 - t0));
-  const y = (v) => T + (H - T - B) * (1 - (v - min) / (max - min));
+  const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
   const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'График давления' });
 
-  for (const v of [min, Math.round((min + max) / 2), max]) {
-    svg.append(svgEl('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: '#8885' }));
-    svg.append(svgEl('text', { x: 0, y: y(v) + 4 }, v));
+  for (let gx = L; gx <= W - R; gx += 12) {
+    const major = Math.round((gx - L) / 12) % 5 === 0;
+    svg.append(svgEl('line', { class: major ? 'g2' : 'g1', x1: gx, x2: gx, y1: T, y2: H - B }));
   }
-  for (const [key, color] of [['sys', '#d9480f'], ['dia', '#1c7ed6']]) {
-    const points = list.map((r, i) => `${x(times[i])},${y(r[key])}`).join(' ');
-    svg.append(svgEl('polyline', { points, fill: 'none', stroke: color, 'stroke-width': 2 }));
-    list.forEach((r, i) => svg.append(svgEl('circle', { cx: x(times[i]), cy: y(r[key]), r: 3, fill: color })));
+  for (let v = lo; v <= hi; v += 10) {
+    svg.append(svgEl('line', { class: v % 20 === 0 ? 'g2' : 'g1', x1: L, x2: W - R, y1: y(v), y2: y(v) }));
+    if (v % 20 === 0) svg.append(svgEl('text', { x: L - 6, y: y(v) + 3, 'text-anchor': 'end' }, v));
   }
-  svg.append(svgEl('text', { x: L, y: H - 4 }, pretty(list[0].time)));
-  svg.append(svgEl('text', { x: W - R, y: H - 4, 'text-anchor': 'end' }, pretty(list[list.length - 1].time)));
-  svg.append(svgEl('text', { x: L, y: 12 }, 'оранжевый: верхнее, синий: нижнее'));
-  $('chart').append(svg);
+  for (const v of [140, 90]) {
+    if (v > lo && v < hi) svg.append(svgEl('line', { class: 'limit', x1: L, x2: W - R, y1: y(v), y2: y(v) }));
+  }
+
+  const last = list.length - 1;
+  for (const key of ['sys', 'dia']) {
+    if (list.length > 1) {
+      svg.append(svgEl('polyline', { class: `ln-${key}`, points: list.map((r, i) => `${x(times[i])},${y(r[key])}`).join(' ') }));
+    }
+    list.forEach((r, i) => {
+      const dot = svgEl('circle', { class: `pt-${key}`, cx: x(times[i]), cy: y(r[key]), r: i === last ? 4.5 : 3 });
+      dot.append(svgEl('title', {}, `${pretty(r.time)}: ${r.sys}/${r.dia}`));
+      svg.append(dot);
+    });
+    const dy = key === 'sys' ? -9 : 17;
+    svg.append(svgEl('text', { class: `lbl-${key}`, x: x(times[last]), y: y(list[last][key]) + dy, 'text-anchor': 'end' }, list[last][key]));
+  }
+
+  svg.append(svgEl('text', { x: L, y: H - 8 }, shortDate(list[0].time)));
+  if (t1 !== t0 && shortDate(list[0].time) !== shortDate(list[last].time)) {
+    svg.append(svgEl('text', { x: W - R, y: H - 8, 'text-anchor': 'end' }, shortDate(list[last].time)));
+  }
+  box.append(svg);
+}
+
+// ---------- плитки статистики ----------
+function drawStats(list) {
+  const avg = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+  const kinds = [['Среднее', avg], ['Минимум', (v) => Math.min(...v)], ['Максимум', (v) => Math.max(...v)]];
+  const tile = (cls, text) => {
+    const el = document.createElement(cls === 't-val' ? 'strong' : 'span');
+    el.className = cls;
+    el.textContent = text;
+    return el;
+  };
+  $('stats').replaceChildren(...kinds.map(([name, fn]) => {
+    const get = (key) => {
+      const v = list.map((r) => r[key]).filter((n) => n != null);
+      return v.length ? Math.round(fn(v)) : null;
+    };
+    const s = get('sys'), d = get('dia'), p = get('pulse');
+    const el = document.createElement('div');
+    el.className = 'tile';
+    const cat = s != null ? category(s, d) : null;
+    if (cat) el.dataset.c = cat.id;
+    el.append(
+      tile('t-name', name),
+      tile('t-val', s != null ? `${s}/${d}` : '—'),
+      tile('t-note', cat ? `${cat.name}${p != null ? `, пульс ${p}` : ''}` : 'нет данных'),
+    );
+    return el;
+  }));
 }
 
 // ---------- отрисовка ----------
 function render() {
   const list = lastDays(Number($('period').value));
-  $('stats').replaceChildren(...summary(list).map((text) => {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div;
-  }));
+  const last = records[records.length - 1];
+
+  $('count').textContent = records.length ? plural(records.length, 'запись', 'записи', 'записей') : 'пока пусто';
+  if ((last?.id ?? null) !== shownId) {
+    shownId = last?.id ?? null;
+    showLatest(last);
+  }
+  drawStats(list);
   drawChart(list);
 
-  $('history').replaceChildren(...[...records].reverse().map((r) => {
+  const rows = [...records].reverse().map((r) => {
     const tr = document.createElement('tr');
-    for (const text of [pretty(r.time), `${r.sys}/${r.dia}`, r.pulse ?? '—']) {
-      const td = document.createElement('td');
-      td.textContent = text;
-      tr.append(td);
-    }
+    const cat = category(r.sys, r.dia);
+
+    const tdWhen = document.createElement('td');
+    tdWhen.textContent = when(r.time);
+
+    const tdVal = document.createElement('td');
+    const val = document.createElement('span');
+    val.className = 'val';
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.dataset.c = cat.id;
+    val.append(dot, `${r.sys}/${r.dia}`);
+    const note = document.createElement('small');
+    note.textContent = cat.name;
+    tdVal.append(val, note);
+
+    const tdPulse = document.createElement('td');
+    tdPulse.textContent = r.pulse ?? '—';
+
     const del = document.createElement('button');
     del.textContent = '×';
     del.title = 'Удалить';
+    del.setAttribute('aria-label', `Удалить запись ${r.sys}/${r.dia}`);
     del.onclick = async () => {
       if (!confirm(`Удалить запись ${r.sys}/${r.dia} от ${pretty(r.time)}?`)) return;
       del.disabled = true;
@@ -173,11 +322,23 @@ function render() {
         setStatus(e.message, true);
       }
     };
-    const td = document.createElement('td');
-    td.append(del);
-    tr.append(td);
+    const tdDel = document.createElement('td');
+    tdDel.append(del);
+
+    tr.append(tdWhen, tdVal, tdPulse, tdDel);
     return tr;
-  }));
+  });
+
+  if (!rows.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 4;
+    td.className = 'empty';
+    td.textContent = 'Записей пока нет. Добавь первое измерение.';
+    tr.append(td);
+    rows.push(tr);
+  }
+  $('history').replaceChildren(...rows);
 }
 
 // ---------- новая запись ----------
@@ -280,5 +441,7 @@ $('forget').onclick = () => {
 };
 
 $('period').onchange = render;
+let resizeTimer;
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
 for (const key of ['repo', 'token', 'aikey']) $(key).value = settings[key] || '';
 refresh();
