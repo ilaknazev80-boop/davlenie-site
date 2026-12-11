@@ -1,6 +1,8 @@
 'use strict';
 
 const FILE = 'data.json';
+const AI_URL = 'https://router.requesty.ai/v1/chat/completions';
+const AI_MODEL = 'google/gemma-4-31b-it';
 const $ = (id) => document.getElementById(id);
 let records = [];
 
@@ -208,7 +210,7 @@ $('add-form').onsubmit = async (event) => {
 // ---------- вопрос к ИИ ----------
 $('ask-form').onsubmit = async (event) => {
   event.preventDefault();
-  if (!settings.aikey) { $('settings').open = true; return setStatus('Добавь ключ OpenRouter в настройках', true); }
+  if (!settings.aikey) { $('settings').open = true; return setStatus('Добавь ключ Requesty в настройках', true); }
   const sent = records.slice(-500);
   const table = sent.map((r) => `${r.time};${r.sys};${r.dia};${r.pulse ?? ''}`).join('\n');
   const stats = [7, 30, 0]
@@ -225,11 +227,11 @@ $('ask-form').onsubmit = async (event) => {
   $('ask').disabled = true;
   $('answer').textContent = 'Думаю…';
   try {
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    const res = await fetch(AI_URL, {
       method: 'POST',
       headers: { Authorization: `Bearer ${settings.aikey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'openrouter/free',
+        model: AI_MODEL,
         messages: [{ role: 'system', content: system }, { role: 'user', content: $('question').value }],
       }),
     });
